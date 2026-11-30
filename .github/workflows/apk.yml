@@ -86,17 +86,13 @@ jobs:
           path: broker
           persist-credentials: false
 
-      - name: Gabungkan data broker per bulan menjadi bf.json
+      - name: Siapkan data broker (per bulan) dan ringkasan top-5
         run: |
-          python3 - <<'PY'
-          import glob, json, os
-          out = {}
-          for p in sorted(glob.glob(os.path.join(os.environ["GITHUB_WORKSPACE"], "broker/data/bf-*.json"))):
-              out.update(json.load(open(p)))
-          os.makedirs("catatan-saham-rust/data", exist_ok=True)
-          json.dump(out, open("catatan-saham-rust/data/bf.json", "w"), separators=(",", ":"), ensure_ascii=False)
-          print("hari broker:", len(out), "| saham terakhir:", len(out[max(out)]) if out else 0)
-          PY
+          mkdir -p catatan-saham-rust/data/bf
+          cp broker/data/bf-*.json catatan-saham-rust/data/bf/
+          ls catatan-saham-rust/data/bf | wc -l
+          cd catatan-saham-inti-rust
+          cargo run -q --release --bin ringkas -- ../catatan-saham-rust/data/bf ../catatan-saham-rust/data/bandar.json
 
       - name: Rakit WASM ke dist
         working-directory: catatan-saham-rust
