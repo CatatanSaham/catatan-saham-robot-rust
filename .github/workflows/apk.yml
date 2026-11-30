@@ -65,19 +65,10 @@ jobs:
         with:
           tool: tauri-cli
 
-      - uses: actions/checkout@v4
-        with:
-          repository: CatatanSaham/catatan-saham-mtf
-          token: ${{ secrets.PRIVAT_TOKEN }}
-          ref: apk-build
-          path: mtf
-          sparse-checkout: apk/signing
-          persist-credentials: false
-
-      - name: Pasang kunci tanda tangan yang sama dengan APK admin
+      - name: Pasang kunci tanda tangan APK Rust (dari repo aplikasi)
         run: |
-          test -f "$GITHUB_WORKSPACE/mtf/apk/signing/debug.keystore"
-          mkdir -p "$HOME/.android" && cp "$GITHUB_WORKSPACE/mtf/apk/signing/debug.keystore" "$HOME/.android/debug.keystore"
+          test -f "$GITHUB_WORKSPACE/catatan-saham-rust/signing/debug.keystore"
+          mkdir -p "$HOME/.android" && cp "$GITHUB_WORKSPACE/catatan-saham-rust/signing/debug.keystore" "$HOME/.android/debug.keystore"
 
       - uses: actions/checkout@v4
         with:
@@ -115,10 +106,10 @@ jobs:
         working-directory: catatan-saham-rust/src-tauri
         run: cargo tauri android init
 
-      - name: Tanda tangan dengan kunci admin
+      - name: Tanda tangan dengan kunci APK Rust
         working-directory: catatan-saham-rust/src-tauri
         run: |
-          python3 - "$GITHUB_WORKSPACE/mtf/apk/signing/debug.keystore" <<'PY'
+          python3 - "$GITHUB_WORKSPACE/catatan-saham-rust/signing/debug.keystore" <<'PY'
           import sys
           ks = sys.argv[1]
           p = "gen/android/app/build.gradle.kts"
