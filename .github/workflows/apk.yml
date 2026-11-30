@@ -1,0 +1,153 @@
+# Robot Rust Catatan Saham. Repo ini PUBLIK (menit Actions gratis): jangan simpan data di sini
+# dan jangan cetak data mentah ke log. Kode dan data diambil dari repo privat memakai secret PRIVAT_TOKEN.
+name: APK Catatan Saham (Rust)
+
+# Kode: catatan-saham-rust (aplikasi) + catatan-saham-inti-rust (logika). Data: catatan-saham-broker-rust.
+# APK TIDAK diunggah sebagai artefak. Hasilnya dirilis ke repo PRIVAT CatatanSaham/catatan-saham-rust, seperti apk.yml.
+# Jangan cetak data mentah ke log (log repo ini publik).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch atau commit di catatan-saham-rust"
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-rust
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          ref: ${{ inputs.ref }}
+          path: catatan-saham-rust
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-inti-rust
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          path: catatan-saham-inti-rust
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: catatan-saham-rust
+
+      - uses: jetli/trunk-action@v0.5.0
+        with:
+          version: latest
+
+      - name: Pasang Tauri CLI
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli
+
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-mtf
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          ref: apk-build
+          path: mtf
+          sparse-checkout: apk/signing
+          persist-credentials: false
+
+      - name: Pasang kunci tanda tangan yang sama dengan APK admin
+        run: |
+          test -f "$GITHUB_WORKSPACE/mtf/apk/signing/debug.keystore"
+          mkdir -p "$HOME/.android" && cp "$GITHUB_WORKSPACE/mtf/apk/signing/debug.keystore" "$HOME/.android/debug.keystore"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-broker-rust
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          path: broker
+          persist-credentials: false
+
+      - name: Gabungkan data broker per bulan menjadi bf.json
+        run: |
+          python3 - <<'PY'
+          import glob, json, os
+          out = {}
+          for p in sorted(glob.glob(os.path.join(os.environ["GITHUB_WORKSPACE"], "broker/data/bf-*.json"))):
+              out.update(json.load(open(p)))
+          os.makedirs("catatan-saham-rust/data", exist_ok=True)
+          json.dump(out, open("catatan-saham-rust/data/bf.json", "w"), separators=(",", ":"), ensure_ascii=False)
+          print("hari broker:", len(out), "| saham terakhir:", len(out[max(out)]) if out else 0)
+          PY
+
+      - name: Rakit WASM ke dist
+        working-directory: catatan-saham-rust
+        run: trunk build --release
+
+      - name: Buat proyek Android Tauri
+        working-directory: catatan-saham-rust/src-tauri
+        run: cargo tauri android init
+
+      - name: Tanda tangan dengan kunci admin
+        working-directory: catatan-saham-rust/src-tauri
+        run: |
+          python3 - "$GITHUB_WORKSPACE/mtf/apk/signing/debug.keystore" <<'PY'
+          import sys
+          ks = sys.argv[1]
+          p = "gen/android/app/build.gradle.kts"
+          t = open(p).read()
+          blk = 'android {\n    signingConfigs {\n        getByName("debug") {\n            storeFile = file("' + ks + '")\n            storePassword = "android"\n            keyAlias = "androiddebugkey"\n            keyPassword = "android"\n        }\n    }\n    buildTypes {\n        getByName("debug") {\n        }\n        getByName("release") {\n            signingConfig = signingConfigs.getByName("debug")\n        }\n    }\n'
+          assert t.count('android {\n') == 1, "blok android tidak tepat satu"
+          open(p, "w").write(t.replace('android {\n', blk, 1))
+          PY
+
+      - name: Rakit APK (release, dikecilkan, tanpa artefak)
+        working-directory: catatan-saham-rust/src-tauri
+        run: cargo tauri android build --apk --target aarch64
+
+      - name: Periksa APK (isi, minSdk, arsitektur)
+        working-directory: catatan-saham-rust/src-tauri
+        run: |
+          apk=$(find gen/android -name "*.apk" -path "*outputs/apk*" | head -1)
+          echo "APK: $apk"
+          unzip -l "$apk" | tail -3
+          echo "--- entri lib/ ---"
+          unzip -l "$apk" | grep "lib/" | head -10 || echo "TIDAK ADA lib/"
+          echo "--- entri AndroidManifest ---"
+          unzip -l "$apk" | grep -i "manifest" | head -5
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $bt"
+          ls "$bt" | grep -E "aapt|apksigner" || true
+          "$bt/aapt2" dump badging "$apk" 2>&1 | head -12 || true
+          ls -la gen/android/app/src/main/jniLibs/arm64-v8a/ 2>&1 || true
+
+      - name: Rilis ke repo privat
+        env:
+          GH_TOKEN: ${{ secrets.PRIVAT_TOKEN }}
+        working-directory: catatan-saham-rust/src-tauri
+        run: |
+          apk=$(find gen/android -name "*.apk" -path "*outputs/apk*" | grep -i release | head -1)
+          test -n "$apk"
+          cp "$apk" CatatanSahamRust.apk
+          gh release delete apk-rust --repo CatatanSaham/catatan-saham-rust --yes --cleanup-tag || true
+          gh release create apk-rust CatatanSahamRust.apk --repo CatatanSaham/catatan-saham-rust \
+            --title "Catatan Saham APK Rust (terbaru)" \
+            --notes "Build otomatis dari catatan-saham-rust. Pakai hanya untuk diri sendiri (versi admin)."
