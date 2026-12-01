@@ -84,6 +84,19 @@ jobs:
           path: hk
           persist-credentials: false
 
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-chart-rust
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          path: chart
+          persist-credentials: false
+
+      - name: Siapkan data chart harian
+        run: |
+          mkdir -p catatan-saham-rust/data/chart
+          cp chart/shards/*.json catatan-saham-rust/data/chart/
+          ls catatan-saham-rust/data/chart | wc -l
+
       - name: Siapkan data HAKA HAKI, nego, transaksi besar, insider
         run: |
           mkdir -p catatan-saham-rust/data/hk
