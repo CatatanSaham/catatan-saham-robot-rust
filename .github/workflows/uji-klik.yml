@@ -9,6 +9,10 @@ on:
         description: "Branch atau commit di catatan-saham-rust"
         required: false
         default: main
+      inti_ref:
+        description: "Branch atau commit di catatan-saham-inti-rust"
+        required: false
+        default: main
 
 permissions:
   contents: read
@@ -30,6 +34,7 @@ jobs:
         with:
           repository: CatatanSaham/catatan-saham-inti-rust
           token: ${{ secrets.PRIVAT_TOKEN }}
+          ref: ${{ inputs.inti_ref }}
           path: catatan-saham-inti-rust
           persist-credentials: false
 
