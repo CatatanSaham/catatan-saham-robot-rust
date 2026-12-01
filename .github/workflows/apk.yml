@@ -104,6 +104,7 @@ jobs:
           ls catatan-saham-rust/data/hk/haka | wc -l
 
       - uses: actions/checkout@v4
+        continue-on-error: true
         with:
           repository: CatatanSaham/catatan-saham-mtf
           ref: apk-data
@@ -114,7 +115,11 @@ jobs:
 
       - name: Siapkan data 15 menit per saham
         run: |
-          python3 catatan-saham-rust/tools/bangun_m15.py mtf-data/apk-data/m15 catatan-saham-rust/data/m15
+          if [ -d mtf-data/apk-data/m15 ]; then
+            python3 catatan-saham-rust/tools/bangun_m15.py mtf-data/apk-data/m15 catatan-saham-rust/data/m15
+          else
+            echo "data 15 menit tidak tersedia (kunci belum punya akses ke catatan-saham-mtf)"
+          fi
 
       - name: Siapkan data broker (per bulan) dan ringkasan top-5
         run: |
