@@ -1,0 +1,60 @@
+# Robot Rust Catatan Saham. Repo ini PUBLIK: jangan simpan data di sini dan jangan cetak data mentah ke log.
+# Menambah candle harian terbaru ke repo PRIVAT catatan-saham-chart-rust (shards/recent.json).
+name: Data chart harian (Rust)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tes_tulis:
+        description: "Buat commit kosong untuk menguji izin tulis ke repo chart"
+        required: false
+        default: "false"
+  schedule:
+    # Senin-Jumat, 18:15 dan 21:30 WIB (data harian terbit bertahap)
+    - cron: "15 11 * * 1-5"
+    - cron: "30 14 * * 1-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-chart
+  cancel-in-progress: false
+
+jobs:
+  tambah:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: robot
+
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-chart-rust
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          path: chart
+
+      - name: Tambah candle baru
+        run: python3 robot/scripts/chart_harian.py chart
+
+      - name: Simpan bila ada perubahan
+        working-directory: chart
+        env:
+          TES: ${{ inputs.tes_tulis }}
+        run: |
+          git config user.name "robot-rust"
+          git config user.email "robot-rust@users.noreply.github.com"
+          git add -A shards
+          if git diff --cached --quiet; then
+            if [ "$TES" = "true" ]; then
+              git commit --allow-empty -q -m "uji izin tulis robot (commit kosong)"
+              git push -q origin HEAD:main && echo "izin tulis: berhasil"
+            else
+              echo "tidak ada candle baru"
+            fi
+          else
+            git commit -q -m "candle harian terbaru"
+            git push -q origin HEAD:main && echo "tersimpan"
+          fi
