@@ -103,6 +103,19 @@ jobs:
           cp -r hk/haka hk/nego hk/bs hk/insider hk/index.json catatan-saham-rust/data/hk/
           ls catatan-saham-rust/data/hk/haka | wc -l
 
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-mtf
+          ref: apk-data
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          path: mtf-data
+          sparse-checkout: apk-data/m15
+          persist-credentials: false
+
+      - name: Siapkan data 15 menit per saham
+        run: |
+          python3 catatan-saham-rust/tools/bangun_m15.py mtf-data/apk-data/m15 catatan-saham-rust/data/m15
+
       - name: Siapkan data broker (per bulan) dan ringkasan top-5
         run: |
           mkdir -p catatan-saham-rust/data/bf

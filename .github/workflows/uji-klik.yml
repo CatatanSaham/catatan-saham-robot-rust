@@ -69,6 +69,19 @@ jobs:
           mkdir -p catatan-saham-rust/data/chart
           cp chart/shards/*.json catatan-saham-rust/data/chart/
 
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-mtf
+          ref: apk-data
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          path: mtf-data
+          sparse-checkout: apk-data/m15
+          persist-credentials: false
+
+      - name: Siapkan data 15 menit per saham
+        run: |
+          python3 catatan-saham-rust/tools/bangun_m15.py mtf-data/apk-data/m15 catatan-saham-rust/data/m15
+
       - name: Siapkan data broker (per bulan) dan ringkasan top-5
         run: |
           mkdir -p catatan-saham-rust/data/bf
