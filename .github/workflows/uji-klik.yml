@@ -1,0 +1,77 @@
+# Uji klik Chart Pro Rust di Chrome layar sentuh. Repo ini PUBLIK: skrip hanya mencetak nama tombol
+# dan lulus/gagal (tanpa isi chart atau angka data). Artefak tidak diunggah.
+name: Uji klik chart (Rust)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch atau commit di catatan-saham-rust"
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  klik:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-rust
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          ref: ${{ inputs.ref }}
+          path: catatan-saham-rust
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-inti-rust
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          path: catatan-saham-inti-rust
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: CatatanSaham/catatan-saham-chart-rust
+          token: ${{ secrets.PRIVAT_TOKEN }}
+          path: chart
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: catatan-saham-rust
+
+      - uses: jetli/trunk-action@v0.5.0
+        with:
+          version: latest
+
+      - name: Siapkan data chart harian
+        run: |
+          mkdir -p catatan-saham-rust/data/chart
+          cp chart/shards/*.json catatan-saham-rust/data/chart/
+
+      - name: Rakit WASM
+        working-directory: catatan-saham-rust
+        run: trunk build --release
+
+      - name: Pasang Playwright (memakai Chrome bawaan runner)
+        run: |
+          mkdir -p "$RUNNER_TEMP/uji" && cd "$RUNNER_TEMP/uji"
+          npm init -y >/dev/null
+          npm i playwright >/dev/null 2>&1
+          cp "$GITHUB_WORKSPACE/catatan-saham-rust/tests/uji_klik.mjs" .
+          npm pkg set type=module >/dev/null
+
+      - name: Jalankan uji klik
+        run: |
+          python3 -m http.server 8080 -d catatan-saham-rust/dist >/dev/null 2>&1 &
+          sleep 2
+          cd "$RUNNER_TEMP/uji"
+          node uji_klik.mjs http://localhost:8080
