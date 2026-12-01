@@ -102,6 +102,21 @@ jobs:
         working-directory: catatan-saham-rust
         run: trunk build --release
 
+      - name: Naikkan nomor versi tiap build (agar bisa dipasang menimpa)
+        working-directory: catatan-saham-rust/src-tauri
+        env:
+          NOMOR: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          p = "tauri.conf.json"
+          c = json.load(open(p))
+          n = 1000 + int(os.environ["NOMOR"])
+          c.setdefault("bundle", {}).setdefault("android", {})["versionCode"] = n
+          json.dump(c, open(p, "w"), indent=2)
+          print("versionCode", n)
+          PY
+
       - name: Buat proyek Android Tauri
         working-directory: catatan-saham-rust/src-tauri
         run: cargo tauri android init
